@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="description" content="一个可以部署在 GitHub Pages 的轻量聊天室，消息存放在 Supabase。">
+<title>夜话 · 轻聊天室</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%99%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#0f1115;--bg2:#141922;--panel:#12161d;--line:#242b36;
+  --text:#e9edf3;--muted:#8b95a5;--accent:#7c6cf0;--accent2:#a78bfa;
+  --other:#1e2430;--danger:#f0545a;--ok:#3ddc97;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{
+  background:radial-gradient(1200px 600px at 50% -10%,#1a2030 0%,#0f1115 60%);
+  color:var(--text);overflow:hidden;
+  font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+}
+button{font:inherit;color:inherit;cursor:pointer}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+
+header{
+  display:flex;align-items:center;gap:10px;
+  padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+  background:rgba(18,22,29,.86);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);flex:none;
+}
+.brand{display:flex;flex-direction:column;min-width:0;flex:1}
+.brand b{font-size:15px;font-weight:600;letter-spacing:.3px}
+#roomLabel{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);flex:none}
+#dot{width:7px;height:7px;border-radius:50%;background:#5a6270;transition:.2s}
+#dot[data-s="ok"]{background:var(--ok);box-shadow:0 0 8px rgba(61,220,151,.7)}
+#dot[data-s="bad"]{background:var(--danger)}
+#dot[data-s="local"]{background:#f0b429}
+.icon-btn{
+  width:34px;height:34px;border-radius:11px;border:1px solid var(--line);
+  background:#1a2029;display:grid;place-items:center;flex:none;font-size:15px;
+}
+.icon-btn:active{transform:scale(.94)}
+
+#banner{
+  display:none;flex:none;gap:10px;align-items:center;
+  padding:8px 14px;font-size:12.5px;color:#ffd9da;
+  background:rgba(240,84,90,.12);border-bottom:1px solid rgba(240,84,90,.28);
+}
+#banner.show{display:flex}
+#banner span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#banner button{
+  border:1px solid rgba(240,84,90,.4);background:transparent;color:#ffd9da;
+  border-radius:9px;padding:3px 10px;font-size:12px;flex:none;
+}
+
+#messages{
+  flex:1;overflow-y:auto;overscroll-behavior:contain;
+  padding:10px 14px 20px;display:flex;flex-direction:column;
+  scrollbar-width:thin;scrollbar-color:#2a323f transparent;
+}
+#messages::-webkit-scrollbar{width:6px}
+#messages::-webkit-scrollbar-thumb{background:#2a323f;border-radius:3px}
+#messages:empty::after{
+  content:"还没有消息，说点什么吧";
+  margin:auto;color:#5a6372;font-size:13px;letter-spacing:.5px;
+}
+
+.day{display:flex;align-items:center;gap:10px;margin:18px 0 6px;color:var(--muted);font-size:11.5px;flex:none}
+.day::before,.day::after{content:"";height:1px;background:var(--line);flex:1}
+
+.row{display:flex;gap:8px;align-items:flex-start;margin-top:12px;animation:in .18s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.row.mine{flex-direction:row-reverse}
+.avatar{
+  width:32px;height:32px;border-radius:11px;flex:none;margin-top:2px;
+  display:grid;place-items:center;font-size:14px;font-weight:600;color:#fff;
+  box-shadow:0 2px 10px rgba(0,0,0,.3);
+}
+.body{max-width:76%;min-width:0;display:flex;flex-direction:column}
+.row.mine .body{align-items:flex-end}
+.meta{display:flex;gap:6px;align-items:baseline;margin:0 3px 4px;font-size:11px;color:var(--muted)}
+.row.mine .meta{flex-direction:row-reverse}
+.meta .name{color:#b9c2d0}
+.bubble{
+  padding:9px 13px;border-radius:15px;background:var(--other);
+  border:1px solid #262f3c;word-break:break-word;overflow-wrap:anywhere;
+  box-shadow:0 1px 2px rgba(0,0,0,.18);
+}
+.row:not(.mine) .bubble{border-top-left-radius:5px}
+.row.mine .bubble{
+  background:linear-gradient(135deg,#6f60d8,#8b7cf0);border-color:#7d6ee6;
+  color:#fff;border-top-right-radius:5px;
+}
+.text{white-space:pre-wrap}
+.state{font-size:11px;color:var(--muted);margin:3px 4px 0}
+.row.is-pending .bubble{opacity:.62}
+
+#composer{
+  flex:none;display:flex;gap:8px;align-items:flex-end;
+  padding:9px 12px calc(9px + env(safe-area-inset-bottom));
+  background:rgba(20,25,34,.92);backdrop-filter:blur(14px);
+  border-top:1px solid var(--line);
+}
+#input{
+  flex:1;resize:none;max-height:128px;min-height:42px;
+  padding:10px 13px;border-radius:14px;border:1px solid var(--line);
+  background:#1a2029;color:var(--text);font:inherit;line-height:1.45;outline:none;
+  transition:border-color .18s;
+}
+#input:focus{border-color:#4a3f9e;box-shadow:0 0 0 3px rgba(124,108,240,.14)}
+#input::placeholder{color:#5f6878}
+#send{
+  height:42px;min-width:60px;padding:0 16px;border:none;border-radius:14px;
+  background:linear-gradient(135deg,#6f60d8,#9b8bf5);color:#fff;font-weight:600;
+  box-shadow:0 6px 18px rgba(110,96,216,.32);transition:.16s;
+}
+#send:active{transform:scale(.96)}
+#send:disabled{opacity:.5;box-shadow:none}
+
+#sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;
+  background:rgba(6,8,12,.62);backdrop-filter:blur(4px);
+  opacity:0;pointer-events:none;transition:opacity .2s}
+#sheet.open{opacity:1;pointer-events:auto}
+.panel{
+  width:100%;max-width:520px;margin:0 auto;max-height:90vh;overflow-y:auto;
+  background:var(--panel);border-radius:22px 22px 0 0;border:1px solid var(--line);border-bottom:none;
+  padding:8px 18px calc(22px + env(safe-area-inset-bottom));
+  transform:translateY(18px);transition:transform .24s cubic-bezier(.2,.8,.2,1);
+}
+#sheet.open .panel{transform:none}
+.handle{width:38px;height:4px;border-radius:2px;background:#39414f;margin:6px auto 14px}
+.panel h2{margin:0 0 4px;font-size:17px;font-weight:600}
+.panel p.hint{margin:0 0 6px;font-size:12.5px;color:var(--muted);line-height:1.6}
+label{display:block;font-size:12px;color:var(--muted);margin:14px 0 6px}
+input.field,select.field,textarea.field{
+  width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--line);
+  background:#1a2029;color:var(--text);font:inherit;outline:none;
+}
+input.field:focus,select.field:focus{border-color:#4a3f9e}
+.row2{display:flex;gap:10px}
+.row2>*{flex:1;min-width:0}
+.actions{display:flex;gap:10px;margin-top:20px}
+.btn{flex:1;height:44px;border-radius:13px;border:1px solid var(--line);background:#1a2029;font-weight:600}
+.btn.primary{background:linear-gradient(135deg,#6f60d8,#9b8bf5);border:none;color:#fff;box-shadow:0 6px 18px rgba(110,96,216,.3)}
+.btn:active{transform:scale(.98)}
+.sect{margin-top:16px;padding:12px;border-radius:12px;background:#171d26;border:1px solid #232b37;font-size:12.5px;color:#a9b3c1;line-height:1.7}
+.sect b{color:var(--text)}
+.sect code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;background:#0f141b;padding:1px 5px;border-radius:5px;color:#c9b6ff}
+
+#toast{
+  position:fixed;left:50%;bottom:96px;transform:translate(-50%,10px);z-index:80;
+  background:rgba(12,15,20,.94);border:1px solid var(--line);color:#e9edf3;
+  padding:9px 15px;border-radius:12px;font-size:13px;max-width:78vw;
+  opacity:0;pointer-events:none;transition:.2s;text-align:center;
+}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <b>夜话</b>
+      <span id="roomLabel">未设置房间</span>
+    </div>
+    <div class="pill"><i id="dot" data-s="bad"></i><span id="statusText">未连接</span></div>
+    <button class="icon-btn" id="btn-settings" aria-label="设置">⚙</button>
+  </header>
+
+  <div id="banner"><span id="bannerText"></span><button id="bannerRetry">重试</button></div>
+
+  <div id="messages"></div>
+
+  <div id="composer">
+    <textarea id="input" rows="1" placeholder="说点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
+    <button id="send">发送</button>
+  </div>
+</div>
+
+<div id="sheet">
+  <div class="panel">
+    <div class="handle"></div>
+    <h2>连接设置</h2>
+    <p class="hint">消息保存在 Supabase，GitHub 只用来放网页，不存聊天记录。</p>
+
+    <div class="row2">
+      <div>
+        <label for="f-name">昵称</label>
+        <input class="field" id="f-name" maxlength="20" placeholder="例如 无夕">
+      </div>
+      <div>
+        <label for="f-room">房间号</label>
+        <input class="field" id="f-room" maxlength="32" placeholder="例如 night">
+      </div>
+    </div>
+
+    <label for="f-mode">存储方式</label>
+    <select class="field" id="f-mode">
+      <option value="supabase">Supabase（云端同步）</option>
+      <option value="local">仅本机（不联网）</option>
+    </select>
+
+    <div id="sb-fields">
+      <label for="f-url">Supabase 项目地址</label>
+      <input class="field" id="f-url" inputmode="url" placeholder="https://xxxx.supabase.co">
+      <label for="f-key">anon public key</label>
+      <input class="field" id="f-key" placeholder="eyJhbGciOiJIUzI1NiIs…">
+    </div>
+
+    <div class="sect" id="sect-help">
+      <b>怎么拿到这两项？</b><br>
+      1. 打开 <code>supabase.com</code> 注册并新建项目。<br>
+      2. 左侧 <b>SQL Editor</b> 里执行建表语句（见 README）。<br>
+      3. <b>Project Settings → API</b> 复制 <code>Project URL</code> 和 <code>anon public</code> 填入上面。<br>
+      4. 两个人填同一个地址、同一个 key、同一个房间号，就能互相收到消息。
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="btn-close">取消</button>
+      <button class="btn primary" id="btn-save">保存并连接</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  var CFG_KEY = "nightchat.cfg.v2";
+  var LOCAL_PREFIX = "nightchat.local.";
+  var POLL_MS = 3000;
+  var MAX_LEN = 2000;
+  var MAX_CACHE = 500;
+
+  var $ = function(id){ return document.getElementById(id); };
+  var messagesEl = $("messages");
+  var inputEl = $("input");
+  var sendEl = $("send");
+
+  var cfg = { name:"", room:"", mode:"local", url:"", key:"" };
+  var state = {
+    msgs: [],
+    rendered: {},
+    order: [],
+    lastDay: "",
+    lastSender: null,
+    lastTs: 0,
+    timer: null,
+    online: null,
+    err: "",
+    busy: false
+  };
+
+  var COLORS = ["#7c6cf0","#4fa3f7","#f2994a","#27ae60","#eb5757","#9b51e0","#2d9cdb","#e0a92e"];
+
+  function hashCode(str){
+    var h = 0, i;
+    for(i = 0; i < str.length; i++){ h = (h * 31 + str.charCodeAt(i)) | 0; }
+    return Math.abs(h);
+  }
+  function colorOf(name){ return COLORS[hashCode(name || "?") % COLORS.length]; }
+  function initialOf(name){
+    var s = (name || "?").trim();
+    return s ? s.slice(0,1).toUpperCase() : "?";
+  }
+  function pad(n){ return n < 10 ? "0" + n : "" + n; }
+  function timeLabel(ts){
+    var d = new Date(ts);
+    return pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  function dayKey(ts){
+    var d = new Date(ts);
+    return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate();
+  }
+  function dayLabel(ts){
+    var d = new Date(ts);
+    var now = new Date();
+    var today = dayKey(now.getTime());
+    var k = dayKey(ts);
+    if(k === today) return "今天";
+    var y = new Date(now.getTime() - 86400000);
+    if(k === dayKey(y.getTime())) return "昨天";
+    return d.getFullYear() + "年" + (d.getMonth() + 1) + "月" + d.getDate() + "日";
+  }
+
+  function toast(msg, ms){
+    var t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function(){ t.classList.remove("show"); }, ms || 2200);
+  }
+
+  function loadCfg(){
+    try{
+      var raw = localStorage.getItem(CFG_KEY);
+      if(raw){
+        var o = JSON.parse(raw);
+        if(o && typeof o === "object"){
+          if(typeof o.name === "string") cfg.name = o.name;
+          if(typeof o.room === "string") cfg.room = o.room;
+          if(o.mode === "supabase" || o.mode === "local") cfg.mode = o.mode;
+          if(typeof o.url === "string") cfg.url = o.url;
+          if(typeof o.key === "string") cfg.key = o.key;
+        }
+      }
+    }catch(e){}
+  }
+  function saveCfg(){
+    try{ localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }catch(e){}
+  }
+
+  function readLocal(){
+    try{
+      var raw = localStorage.getItem(LOCAL_PREFIX + cfg.room);
+      if(!raw) return [];
+      var arr = JSON.parse(raw);
+      if(!Array.isArray(arr)) return [];
+      return arr.filter(function(m){
+        return m && typeof m.id === "string" && typeof m.name === "string" && typeof m.text === "string" && typeof m.ts === "number";
+      });
+    }catch(e){ return []; }
+  }
+  function writeLocal(){
+    try{
+      var data = state.msgs
+        .filter(function(m){ return !m.pending; })
+        .slice(-MAX_CACHE)
+        .map(function(m){ return { id:m.id, name:m.name, text:m.text, ts:m.ts }; });
+      localStorage.setItem(LOCAL_PREFIX + cfg.room, JSON.stringify(data));
+    }catch(e){}
+  }
+
+  function errText(status, body){
+    if(status === 401 || status === 403) return "密钥无效或没有权限（检查 anon key 与 RLS 策略）";
+    if(status === 404) return "找不到数据表 messages，请先执行建表 SQL";
+    if(status === 400) return "请求格式被拒绝，请检查表结构";
+    if(status >= 500) return "Supabase 服务异常（" + status + "）";
+    var extra = "";
+    if(body){
+      try{
+        var j = JSON.parse(body);
+        if(j && (j.message || j.hint)) extra = "：" + (j.message || "") + (j.hint ? " " + j.hint : "");
+      }catch(e){}
+    }
+    return "请求失败（" + status + "）" + extra;
+  }
+
+  function baseUrl(){
+    return cfg.url.replace(/\/+$/g, "");
+  }
+
+  function authHeaders(){
+    return { apikey: cfg.key, Authorization: "Bearer " + cfg.key };
+  }
+
+  function fetchCloud(){
+    var q = "/rest/v1/messages?select=id,room,sender,content,created_at"
+      + "&room=eq." + encodeURIComponent(cfg.room)
+      + "&order=created_at.desc&limit=300";
+    return fetch(baseUrl() + q, { method:"GET", headers: authHeaders(), cache:"no-store" })
+      .then(function(res){
+        if(!res.ok){
+          return res.text().then(function(t){ throw new Error(errText(res.status, t)); });
+        }
+        return res.json();
+      })
+      .then(function(rows){
+        if(!Array.isArray(rows)) return [];
+        return rows.map(function(r){
+          return {
+            id: String(r.id),
+            name: r.sender || "匿名",
+            text: r.content || "",
+            ts: new Date(r.created_at).getTime() || Date.now()
+          };
+        }).sort(function(a,b){ return a.ts - b.ts; });
+      });
+  }
+
+  function postCloud(text){
+    var body = JSON.stringify({ room: cfg.room, sender: cfg.name, content: text });
+    return fetch(baseUrl() + "/rest/v1/messages", {
+      method: "POST",
+      headers: {
+        apikey: cfg.key,
+        Authorization: "Bearer " + cfg.key,
+        "Content-Type": "application/json",
+        Prefer: "return=representation"
+      },
+      body: body
+    }).then(function(res){
+      if(!res.ok){
+        return res.text().then(function(t){ throw new Error(errText(res.status, t)); });
+      }
+      return res.json();
+    }).then(function(rows){
+      var r = Array.isArray(rows) ? rows[0] : null;
+      if(!r) throw new Error("服务端没有返回消息，请检查 Prefer 头与表权限");
+      return {
+        id: String(r.id),
+        name: r.sender || cfg.name,
+        text: r.content || text,
+        ts: new Date(r.created_at).getTime() || Date.now()
+      };
+    });
+  }
+
+  function buildRow(m, withMeta){
+    var mine = (m.name === cfg.name);
+    var row = document.createElement("div");
+    row.className = "row" + (mine ? " mine" : "") + (m.pending ? " is-pending" : "");
+    row.setAttribute("data-id", m.id);
+
+    var av = document.createElement("div");
+    av.className = "avatar";
+    av.style.background = colorOf(m.name);
+    av.textContent = initialOf(m.name);
+
+    var body = document.createElement("div");
+    body.className = "body";
+
+    if(withMeta){
+      var meta = document.createElement("div");
+      meta.className = "meta";
+      var nm = document.createElement("span");
+      nm.className = "name";
+      nm.textContent = (m.name || "匿名") + (mine ? "（我）" : "");
+      var tm = document.createElement("span");
+      tm.className = "time";
+      tm.textContent = timeLabel(m.ts);
+      meta.appendChild(nm);
+      meta.appendChild(tm);
+      body.appendChild(meta);
+    }
+
+    var bubble = document.createElement("div");
+    bubble.className = "bubble";
+    var txt = document.createElement("div");
+    txt.className = "text";
+    txt.textContent = m.text;
+    bubble.appendChild(txt);
+    body.appendChild(bubble);
+
+    if(m.pending){
+      var st = document.createElement("div");
+      st.className = "state";
+      st.textContent = "发送中…";
+      body.appendChild(st);
+    }
+
+    row.appendChild(av);
+    row.appendChild(body);
+    return row;
+  }
+
+  function dayNode(ts){
+    var d = document.createElement("div");
+    d.className = "day";
+    d.textContent = dayLabel(ts);
+    return d;
+  }
+
+  function isNearBottom(){
+    return messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 96;
+  }
+  function scrollBottom(force){
+    if(force || isNearBottom()){
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+  }
+
+  function appendMsg(m){
+    if(state.rendered[m.id]) return;
+    state.rendered[m.id] = true;
+    state.order.push(m.id);
+
+    var dk = dayKey(m.ts);
+    if(dk !== state.lastDay){
+      messagesEl.appendChild(dayNode(m.ts));
+      state.lastDay = dk;
+      state.lastSender = null;
+    }
+
+    var grouped = (state.lastSender === m.name) && (m.ts - state.lastTs < 300000);
+    messagesEl.appendChild(buildRow(m, !grouped));
+    state.lastSender = m.name;
+    state.lastTs = m.ts;
+  }
+
+  function rebuild(){
+    messagesEl.textContent = "";
+    state.rendered = {};
+    state.order = [];
+    state.lastDay = "";
+    state.lastSender = null;
+    state.lastTs = 0;
+    state.msgs.sort(function(a,b){ return a.ts - b.ts; });
+    for(var i = 0; i < state.msgs.length; i++) appendMsg(state.msgs[i]);
+    scrollBottom(true);
+  }
+
+  function setStatus(){
+    var dot = $("dot");
+    var label = $("statusText");
+    var banner = $("banner");
+    if(cfg.mode === "local"){
+      dot.setAttribute("data-s", "local");
+      label.textContent = "本地模式";
+      banner.classList.remove("show");
+      return;
+    }
+    if(state.online === null){
+      dot.setAttribute("data-s", "wait");
+      label.textContent = "连接中…";
+    }else if(state.online){
+      dot.setAttribute("data-s", "ok");
+      label.textContent = "已连接";
+    }else{
+      dot.setAttribute("data-s", "bad");
+      label.textContent = "未连接";
+    }
+    if(state.err && !state.online){
+      $("bannerText").textContent = state.err;
+      banner.classList.add("show");
+    }else{
+      banner.classList.remove("show");
+    }
+  }
+
+  function stopPolling(){
+    if(state.timer){ clearInterval(state.timer); state.timer = null; }
+  }
+  function startPolling(){
+    stopPolling();
+    if(cfg.mode !== "supabase" || !cfg.url || !cfg.key) return;
+    state.timer = setInterval(function(){
+      if(!document.hidden) pull(false);
+    }, POLL_MS);
+  }
+
+  function pull(force){
+    if(!cfg.room) return Promise.resolve();
+    if(cfg.mode === "local"){
+      state.msgs = readLocal();
+      state.online = true;
+      state.err = "";
+      rebuild();
+      setStatus();
+      return Promise.resolve();
+    }
+    return fetchCloud().then(function(rows){
+      state.online = true;
+      state.err = "";
+      var known = {};
+      var i;
+      for(i = 0; i < state.msgs.length; i++) known[state.msgs[i].id] = true;
+      var fresh = [];
+      for(i = 0; i < rows.length; i++){
+        if(!known[rows[i].id]) fresh.push(rows[i]);
+      }
+      if(force){
+        var pend = state.msgs.filter(function(m){ return m.pending; });
+        state.msgs = rows.concat(pend).sort(function(a,b){ return a.ts - b.ts; });
+        rebuild();
+      }else if(fresh.length){
+        var stick = isNearBottom();
+        state.msgs = state.msgs.concat(fresh).sort(function(a,b){ return a.ts - b.ts; });
+        fresh.sort(function(a,b){ return a.ts - b.ts; });
+        for(i = 0; i < fresh.length; i++) appendMsg(fresh[i]);
+        if(stick) scrollBottom(true);
+      }
+      setStatus();
+    }).catch(function(err){
+      state.online = false;
+      state.err = err && err.message ? err.message : "网络请求失败";
+      setStatus();
+    });
+  }
+
+  function autosize(){
+    inputEl.style.height = "auto";
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 128) + "px";
+  }
+
+  function tempId(){
+    return "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+  }
+
+  function send(){
+    var text = inputEl.value.trim();
+    if(!text) return;
+    if(!cfg.room || !cfg.name){ openSheet(); toast("先设置昵称和房间号"); return; }
+    if(text.length > MAX_LEN){ toast("最多 " + MAX_LEN + " 字"); return; }
+    if(state.busy) return;
+    state.busy = true;
+    sendEl.disabled = true;
+
+    var tmp = { id: tempId(), name: cfg.name, text: text, ts: Date.now(), pending: true };
+    state.msgs.push(tmp);
+    appendMsg(tmp);
+    scrollBottom(true);
+    inputEl.value = "";
+    autosize();
+
+    if(cfg.mode === "local"){
+      tmp.pending = false;
+      renderPending(tmp.id);
+      writeLocal();
+      state.busy = false;
+      sendEl.disabled = false;
+      return;
+    }
+
+    postCloud(text).then(function(saved){
+      var oldId = tmp.id;
+      delete state.rendered[oldId];
+      state.rendered[saved.id] = true;
+
+      tmp.id = saved.id;
+      tmp.ts = saved.ts;
+      tmp.pending = false;
+
+      var node = messagesEl.querySelector('[data-id="' + oldId + '"]');
+      if(node){
+        node.setAttribute("data-id", saved.id);
+        node.classList.remove("is-pending");
+        var st = node.querySelector(".state");
+        if(st) st.remove();
+      }
+      if(state.lastSender === cfg.name) state.lastTs = tmp.ts;
+      state.busy = false;
+      sendEl.disabled = false;
+    }).catch(function(err){
+      var node = messagesEl.querySelector('[data-id="' + tmp.id + '"]');
+      if(node) node.remove();
+      delete state.rendered[tmp.id];
+      state.msgs = state.msgs.filter(function(m){ return m !== tmp; });
+
+      var last = state.msgs[state.msgs.length - 1];
+      state.lastSender = last ? last.name : null;
+      state.lastTs = last ? last.ts : 0;
+
+      if(!inputEl.value.trim()) inputEl.value = text;
+      autosize();
+      toast("发送失败：" + (err && err.message ? err.message : "未知错误"), 3200);
+      state.busy = false;
+      sendEl.disabled = false;
+    });
+  }
+
+  function renderPending(id){
+    var node = messagesEl.querySelector('[data-id="' + id + '"]');
+    if(!node) return;
+    node.classList.remove("is-pending");
+    var st = node.querySelector(".state");
+    if(st) st.remove();
+  }
+
+  function openSheet(){
+    $("f-name").value = cfg.name || "";
+    $("f-room").value = cfg.room || "";
+    $("f-mode").value = cfg.mode || "local";
+    $("f-url").value = cfg.url || "";
+    $("f-key").value = cfg.key || "";
+    syncModeFields();
+    $("sheet").classList.add("open");
+  }
+  function closeSheet(){ $("sheet").classList.remove("open"); }
+
+  function syncModeFields(){
+    var local = $("f-mode").value === "local";
+    $("sb-fields").classList.toggle("hidden", local);
+    $("sect-help").classList.toggle("hidden", local);
+  }
+
+  function saveSheet(){
+    var name = $("f-name").value.trim().slice(0, 20);
+    var roomRaw = $("f-room").value.trim();
+    var room = roomRaw.replace(/[^\w\u4e00-\u9fa5-]/g, "").slice(0, 32);
+    var mode = $("f-mode").value;
+    var url = $("f-url").value.trim();
+    var key = $("f-key").value.trim();
+
+    if(!name){ toast("昵称不能为空"); return; }
+    if(!room){ toast("房间号只能用中文、字母、数字、下划线或短横线"); return; }
+    if(mode === "supabase"){
+      if(!/^https?:\/\/[^\s]+$/i.test(url)){ toast("项目地址要形如 https://xxx.supabase.co"); return; }
+      if(key.length < 20){ toast("anon key 不完整"); return; }
+    }
+
+    cfg.name = name;
+    cfg.room = room;
+    cfg.mode = mode;
+    cfg.url = url;
+    cfg.key = key;
+    saveCfg();
+
+    $("roomLabel").textContent = "#" + room;
+    state.msgs = [];
+    state.online = null;
+    state.err = "";
+    rebuild();
+    closeSheet();
+    setStatus();
+
+    if(mode === "supabase"){
+      startPolling();
+      pull(true);
+    }else{
+      stopPolling();
+      pull(true);
+      toast("已切换到本地模式，消息只存在这台设备");
+    }
+  }
+
+  function bind(){
+    $("btn-settings").addEventListener("click", openSheet);
+    $("btn-close").addEventListener("click", closeSheet);
+    $("btn-save").addEventListener("click", saveSheet);
+    $("f-mode").addEventListener("change", syncModeFields);
+    $("sheet").addEventListener("click", function(e){
+      if(e.target === $("sheet")) closeSheet();
+    });
+    $("bannerRetry").addEventListener("click", function(){ pull(true); });
+
+    sendEl.addEventListener("click", send);
+
+    inputEl.addEventListener("keydown", function(e){
+      if(e.key === "Enter" && !e.shiftKey && !e.isComposing){
+        e.preventDefault();
+        send();
+      }
+    });
+    inputEl.addEventListener("input", autosize);
+
+    document.addEventListener("keydown", function(e){
+      if(e.key === "Escape") closeSheet();
+    });
+    document.addEventListener("visibilitychange", function(){
+      if(!document.hidden) pull(false);
+    });
+    window.addEventListener("online", function(){ pull(false); });
+  }
+
+  function boot(){
+    loadCfg();
+    bind();
+
+    if(!cfg.room){
+      $("roomLabel").textContent = "未设置房间";
+      state.online = null;
+      setStatus();
+      openSheet();
+      return;
+    }
+
+    $("roomLabel").textContent = "#" + cfg.room;
+    setStatus();
+    if(cfg.mode === "supabase" && (!cfg.url || !cfg.key)){
+      state.online = false;
+      state.err = "还没有填写 Supabase 地址或 anon key";
+      setStatus();
+      toast("先点右上角 ⚙ 填写连接信息");
+      return;
+    }
+    startPolling();
+    pull(true);
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
