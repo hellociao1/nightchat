@@ -15,8 +15,7 @@
 ## 目录
 
 ```
-index.html                  整个应用，单文件，无构建、无依赖
-.github/workflows/pages.yml 自动发布到 GitHub Pages
+index.html   整个应用，单文件，无构建、无依赖
 ```
 
 ## 一、准备存储（Supabase）
@@ -53,18 +52,14 @@ create policy "write messages" on public.messages
 
 ## 二、发布到 GitHub Pages
 
-### 方式 A：自动发布（仓库里已经带了 workflow）
+1. 打开仓库 **Settings → Pages**。
+2. **Source** 选 **Deploy from a branch**。
+3. 分支选 `main`，目录选 `/ (root)`，点 **Save**。
+4. 等 1～2 分钟，访问 `https://<你的用户名>.github.io/nightchat/`。
 
-1. 把仓库推到 GitHub，默认分支为 `main`。
-2. 打开仓库 **Settings → Pages**，把 **Source** 改成 **GitHub Actions**。
-3. 打开 **Actions** 标签，等 `Deploy to GitHub Pages` 跑完。
-4. 访问 `https://<你的用户名>.github.io/<仓库名>/`。
+以后每次改完 `index.html` 推上去，页面会自动更新，不用再碰设置。
 
-### 方式 B：从分支直接发布
-
-1. **Settings → Pages → Source** 选 **Deploy from a branch**。
-2. 分支选 `main`，目录选 `/ (root)`，保存。
-3. 等 1～2 分钟，同样访问上面的地址。
+> 如果这一步始终是 404，先确认仓库是 **Public**：免费账号的 Pages 只对公开仓库开放。
 
 ## 三、开始聊天
 
